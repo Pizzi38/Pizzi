@@ -69,7 +69,7 @@
           <span class="home-stat__label">TEM financiación propia</span>
           <span class="home-stat__value" id="home-tem-value">—</span>
         </div>
-        <div class="home-stat">
+        <div class="home-stat" data-card-feature hidden>
           <span class="home-stat__label">Tarjeta 6 / 12 cuotas</span>
           <span class="home-stat__value" id="home-card-value">—</span>
         </div>
@@ -114,6 +114,12 @@
           </div>
         </div>
 
+        <div class="field-row" id="due-date-row" hidden>
+          <label for="first-due-date">Vencimiento 1ª cuota</label>
+          <input type="date" id="first-due-date" />
+        </div>
+        <p class="field-error" id="due-date-error" hidden></p>
+
         <details class="rates-details">
           <summary>Tasas de financiación de esta cotización</summary>
 
@@ -126,10 +132,12 @@
                 <span>%</span>
               </div>
             </div>
+            <p class="field-error" id="own-tem-error" hidden></p>
+            <p class="settings-hint">Mínimo 5,5%.</p>
             <div class="saved-rates" id="own-saved-rates"></div>
           </div>
 
-          <div class="fin-block fin-block--card fin-block--rates">
+          <div class="fin-block fin-block--card fin-block--rates" data-card-feature hidden>
             <p class="fin-block__title">Financiación con tarjeta</p>
             <div class="field-row">
               <label for="card-rate6">Tasa 6 cuotas</label>
@@ -186,10 +194,11 @@
         <div class="field-row">
           <label for="settings-own-tem">TEM predeterminada</label>
           <div class="field-with-suffix">
-            <input type="number" id="settings-own-tem" min="0" step="0.01" inputmode="decimal" />
+            <input type="number" id="settings-own-tem" min="5.5" step="0.01" inputmode="decimal" />
             <span>%</span>
           </div>
         </div>
+        <p class="settings-hint">Mínimo 5,5%. No se guarda un valor menor ni vacío.</p>
 
         <p class="settings-subtitle">Cuotas ofrecidas por defecto</p>
         <div class="installments-picker" id="settings-own-installments"></div>
@@ -211,7 +220,7 @@
         <p class="settings-hint">Se precarga en cada cotización nueva; podés ajustarla ahí sin afectar este valor predeterminado.</p>
       </div>
 
-      <div class="settings-group settings-group--card">
+      <div class="settings-group settings-group--card" data-card-feature hidden>
         <h3>Financiación con tarjeta</h3>
         <div class="field-row">
           <label for="settings-card-rate6">Tasa 6 cuotas</label>
@@ -234,6 +243,15 @@
         <p class="settings-subtitle">Configuraciones guardadas</p>
         <div class="saved-rates-manage" id="settings-card-saved"></div>
         <button class="btn-secondary" id="btn-add-card-config" type="button">+ Guardar configuración actual</button>
+      </div>
+
+      <div class="settings-group">
+        <h3>Lista de precios</h3>
+        <p class="settings-hint">Cargá el archivo de precios vigente (catálogo completo). Antes de aplicar nada vas a ver un resumen para confirmar.</p>
+        <label class="btn-secondary btn-secondary--file">
+          💲 Actualizar precios
+          <input type="file" id="input-prices" accept="application/json,.json" hidden />
+        </label>
       </div>
 
       <div class="settings-group">
@@ -312,6 +330,20 @@
         <button type="submit" class="btn-primary">Guardar</button>
       </div>
     </form>
+  </div>
+</div>
+
+<!-- ===================== MODAL ACTUALIZAR PRECIOS ===================== -->
+<div id="prices-modal" class="modal" hidden>
+  <div class="modal__backdrop" id="prices-modal-backdrop"></div>
+  <div class="modal__sheet">
+    <div class="modal__handle"></div>
+    <h3 id="prices-modal-title">Actualizar precios</h3>
+    <div id="prices-modal-body" class="prices-body"></div>
+    <div class="modal__actions">
+      <button type="button" id="prices-cancel" class="btn-secondary">Cancelar</button>
+      <button type="button" id="prices-confirm" class="btn-primary">Confirmar</button>
+    </div>
   </div>
 </div>
 

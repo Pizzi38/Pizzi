@@ -5,7 +5,8 @@
 // entre productos. El texto no incluye nombre del negocio, dólar usado, ni
 // las tasas de financiación (solo el valor final de cada cuota).
 
-import { calcCuotaPropia, calcCuotaTarjeta, formatARS, formatUSD } from "./finance.js";
+import { calcCuotaPropia, calcCuotaTarjeta, formatARS, formatUSD, formatMoneyExact } from "./finance.js";
+import { formatDateAR } from "./rules.js";
 
 /**
  * @param {object[]} items  Bloques de la cotización.
@@ -15,6 +16,9 @@ import { calcCuotaPropia, calcCuotaTarjeta, formatARS, formatUSD } from "./finan
  * @param {number} items[].contadoArsTotal   contadoUsdTotal * dólar, ya redondeado
  * @param {boolean} items[].includeOwn
  * @param {boolean} items[].includeCard
+ * @param {number} [items[].capitalArs]     capital a financiar (contado - anticipo); si falta, = contado
+ * @param {{value:number, currency:"ARS"|"USD"}|null} [items[].anticipo]  anticipo (sobre el total de la línea)
+ * @param {string} [items[].firstDueDate]    "AAAA-MM-DD", vencimiento de la 1ª cuota
  * @param {number} [items[].ownTem]
  * @param {number[]} [items[].ownInstallments]
  * @param {number} [items[].cardRate6]
@@ -35,9 +39,16 @@ function buildWhatsAppMessage(items) {
 
     if (item.includeOwn && item.ownInstallments?.length) {
       lines.push("*Financiación propia:*");
+      if (item.anticipo) {
+        lines.push(`Anticipo: ${formatMoneyExact(item.anticipo.value, item.anticipo.currency)}`);
+      }
+      if (item.firstDueDate) {
+        lines.push(`Vencimiento 1ª cuota: ${formatDateAR(item.firstDueDate)}`);
+      }
+      const capital = item.capitalArs ?? item.contadoArsTotal;
       const sorted = [...item.ownInstallments].sort((a, b) => a - b);
       for (const n of sorted) {
-        const cuota = calcCuotaPropia(item.contadoArsTotal, item.ownTem, n);
+        const cuota = calcCuotaPropia(capital, item.ownTem, n);
         lines.push(`${n} cuotas de ${formatARS(cuota)}`);
       }
     }

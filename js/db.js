@@ -75,6 +75,38 @@ async function bulkPutProducts(products) {
   });
 }
 
+/**
+ * Lee TODOS los productos y escribe los que devuelva `compute`, dentro de UNA
+ * sola transacción de IndexedDB: o se aplica todo o no se aplica nada.
+ * `compute(existing)` es síncrona y devuelve { puts: [...], ...extra }.
+ */
+async function updateProductsAtomic(compute) {
+  const db = await openDB();
+  return new Promise((resolve, reject) => {
+    const t = db.transaction(STORES.products, "readwrite");
+    const store = t.objectStore(STORES.products);
+    let result = null;
+    const req = store.getAll();
+    req.onsuccess = () => {
+      try {
+        result = compute(req.result || []);
+        for (const p of result.puts) store.put(p);
+      } catch (err) {
+        try {
+          t.abort();
+        } catch (_) {
+          /* ya abortada */
+        }
+        reject(err);
+      }
+    };
+    req.onerror = () => reject(req.error);
+    t.oncomplete = () => resolve(result);
+    t.onerror = () => reject(t.error);
+    t.onabort = () => reject(t.error || new Error("Transacción cancelada"));
+  });
+}
+
 async function clearProducts() {
   const store = await tx(STORES.products, "readwrite");
   return new Promise((resolve, reject) => {
@@ -122,6 +154,7 @@ export {
   saveProduct,
   deleteProduct,
   bulkPutProducts,
+  updateProductsAtomic,
   clearProducts,
   getConfig,
   setConfig,

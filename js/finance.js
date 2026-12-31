@@ -151,6 +151,14 @@ function formatUSD(value) {
   return "US$ " + roundUSD(value).toLocaleString("es-AR", { maximumFractionDigits: 0 });
 }
 
+/** Monto tal cual lo cargó el usuario (SIN redondear hacia arriba), p. ej. un anticipo:
+ *  "$350.500" o "US$ 120". Así el mensaje muestra lo mismo que se descontó. */
+function formatMoneyExact(value, currency) {
+  const n = Number.isFinite(value) ? value : 0;
+  const txt = n.toLocaleString("es-AR", { maximumFractionDigits: 2 });
+  return currency === "USD" ? `US$ ${txt}` : `$${txt}`;
+}
+
 /** Formatea una tasa/cotización en pesos SIN forzar redondeo a múltiplo de 1000
  *  (para mostrar, tal cual, el valor del dólar que cargó el usuario). */
 function formatARSRate(value) {
@@ -175,6 +183,7 @@ export {
   roundUSD,
   formatARS,
   formatUSD,
+  formatMoneyExact,
   formatARSRate,
   formatPercent,
 };
