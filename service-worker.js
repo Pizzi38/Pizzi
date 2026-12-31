@@ -3,7 +3,7 @@
 // Los DATOS (productos, tasas, cotizaciones) NO viven acá: viven en IndexedDB
 // (ver js/db.js), que persiste independientemente del service worker.
 
-const CACHE_VERSION = "ipoint-v4";
+const CACHE_VERSION = "ipoint-v5";
 const CACHE_NAME = `ipoint-carcarana-${CACHE_VERSION}`;
 
 const APP_SHELL = [
@@ -13,6 +13,8 @@ const APP_SHELL = [
   "./manifest.json",
   "./js/app.js",
   "./js/db.js",
+  "./js/prices.js",
+  "./js/rules.js",
   "./js/finance.js",
   "./js/store.js",
   "./js/whatsapp.js",

@@ -956,3 +956,46 @@ button:focus-visible, input:focus-visible {
 @media (prefers-reduced-motion: reduce) {
   * { animation-duration: 0.001ms !important; transition-duration: 0.001ms !important; }
 }
+
+/* ============ Reglas v5: ocultos, errores, actualizar precios ============ */
+[hidden] { display: none !important; }
+
+.field-error {
+  margin: 6px 0 0;
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: rgba(255, 69, 58, 0.12);
+  color: #ff6b61;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.4;
+}
+.result-list li.result-error {
+  display: block;
+  color: #ff6b61;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.4;
+}
+.saved-rate-chip.is-blocked, .saved-rate-row.is-blocked { opacity: 0.5; }
+.anticipo-line {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin: 10px 0 0;
+}
+.anticipo-line > label { font-size: 13.5px; font-weight: 600; flex: 1 1 100%; }
+.anticipo-line .field-with-suffix { flex: 1 1 120px; }
+.anticipo-line .installment-chip { flex: 0 0 auto; }
+.capital-line { margin: 8px 0 0; font-size: 13px; color: var(--text-muted); font-weight: 600; }
+
+.prices-body { max-height: 52dvh; overflow-y: auto; font-size: 14px; line-height: 1.45; }
+.prices-body h4 { margin: 14px 0 6px; font-size: 14px; }
+.prices-body ul { margin: 0; padding-left: 18px; }
+.prices-body li { margin-bottom: 6px; }
+.prices-body .prices-summary { font-weight: 700; margin: 0 0 6px; }
+.prices-body .prices-warn { color: #ffb340; }
+.prices-body .prices-err { color: #ff6b61; }
+
+.result-list li.result-note { display: block; color: var(--text-muted); font-size: 13px; font-weight: 600; }
