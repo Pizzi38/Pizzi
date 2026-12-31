@@ -21,7 +21,7 @@ import {
   formatPercent,
 } from "./finance.js";
 import { buildWhatsAppMessage, copyToClipboard } from "./whatsapp.js";
-import { MIN_TEM, parseNumberOrNull, temError, computeAnticipo, todayISO, formatDateAR, dueDateError } from "./rules.js";
+import { parseNumberOrNull, temError, computeAnticipo, todayISO, formatDateAR, dueDateError } from "./rules.js";
 import { validatePriceFile, buildPricePlan } from "./prices.js";
 
 // Financiación con tarjeta: OCULTA en la interfaz y en el mensaje, pero el código de
@@ -32,7 +32,6 @@ const SHOW_CARD = false;
 
 const state = {
   products: [],
-  ownFinancing: null,
   cardFinancing: null,
   dollar: null,
   meta: null,
@@ -43,7 +42,7 @@ const state = {
     items: [],
     dollarRate: 0,
     firstDueDate: "", // "AAAA-MM-DD", sin valor por defecto
-    ownTem: MIN_TEM, // puede ser null si el campo está vacío
+    ownTem: null, // una sola TEM por cotización; arranca vacía y NUNCA se guarda
     cardRate6: 57,
     cardRate12: 91,
   },
@@ -158,7 +157,6 @@ function renderHome() {
   const n = state.quote.items.length;
   $("home-quote-sub").textContent = n ? `${n} producto${n === 1 ? "" : "s"} cargados` : "Sin productos cargados";
   $("home-dollar-value").textContent = state.dollar.rate ? formatARSRate(state.dollar.rate) : "—";
-  $("home-tem-value").textContent = formatPercent(state.ownFinancing.tem);
   $("home-card-value").textContent = `${formatPercent(state.cardFinancing.rate6)} / ${formatPercent(state.cardFinancing.rate12)}`;
   $("business-name-label").textContent = state.meta.businessName || "iPoint Carcarañá";
 }
@@ -276,6 +274,8 @@ async function handleProductSubmit(e) {
   state.quote.items.forEach((it) => {
     if (it.productId === saved.id) {
       it.name = productDisplayName(saved);
+      it.baseName = saved.name;
+      it.variant = saved.variant || "";
       it.costUsd = saved.costUsd;
       it.markupUsd = saved.markupUsd;
     }
@@ -315,12 +315,14 @@ function addProductToQuote(productId) {
     state.quote.items.push({
       productId,
       name: productDisplayName(product),
+      baseName: product.name,
+      variant: product.variant || "",
       qty: 1,
       costUsd: product.costUsd,
       markupUsd: product.markupUsd,
       includeOwn: false,
       includeCard: false,
-      ownInstallmentsSelected: [...state.ownFinancing.selectedInstallments],
+      ownInstallmentsSelected: [], // las cuotas las elige el usuario en cada producto
       cardInstallmentsSelected: [...state.cardFinancing.selectedInstallments],
       anticipoValue: null,
       anticipoCurrency: "ARS",
@@ -356,7 +358,7 @@ function clearQuote() {
   state.quote.items = []; // los anticipos viven en los items: se van con ellos
   state.quote.firstDueDate = "";
   state.quote.dollarRate = state.dollar.rate;
-  state.quote.ownTem = state.ownFinancing.tem;
+  state.quote.ownTem = null; // TEM vacía en cada cotización nueva / Vaciar
   state.quote.cardRate6 = state.cardFinancing.rate6;
   state.quote.cardRate12 = state.cardFinancing.rate12;
   $("quote-add-search").value = "";
@@ -467,13 +469,15 @@ function renderQuoteItems() {
   $("quote-empty").hidden = items.length !== 0;
   $("quote-config").hidden = items.length === 0;
   $("btn-generate-quote").hidden = items.length === 0;
-  if (items.length === 0) $("quote-preview").hidden = true;
+  // Cualquier cambio de la cotización invalida el mensaje ya generado: no se puede copiar uno viejo.
+  $("quote-preview").hidden = true;
   updateQuoteChrome();
 }
 
 /** Campos de la cotización que dependen de los items: fecha de 1ª cuota y aviso de TEM. */
 function updateQuoteChrome() {
   const anyOwn = state.quote.items.some((it) => it.includeOwn);
+  $("tem-row").hidden = !anyOwn;
   $("due-date-row").hidden = !anyOwn;
   $("first-due-date").min = todayISO();
   const dueErr = anyOwn && state.quote.firstDueDate ? dueDateError(state.quote.firstDueDate) : null;
@@ -489,6 +493,7 @@ function updateQuoteChrome() {
 function updateItemComputedDisplay(productId) {
   const item = state.quote.items.find((it) => it.productId === productId);
   if (!item) return;
+  $("quote-preview").hidden = true; // el mensaje generado quedó desactualizado
   const { totalUsd, totalArs } = itemTotals(item);
 
   const contadoEl = document.querySelector(`[data-contado="${productId}"]`);
@@ -502,36 +507,6 @@ function updateItemComputedDisplay(productId) {
 }
 
 /* ---------- Tasas globales de la cotización (dólar / TEM / tarjeta) ---------- */
-
-function renderOwnSavedChipsGlobal() {
-  const container = $("own-saved-rates");
-  const list = state.ownFinancing.savedRates;
-  if (!list.length) {
-    container.innerHTML = "";
-    return;
-  }
-  container.innerHTML = list
-    .map(
-      (r) =>
-        `<button type="button" class="saved-rate-chip${temError(r.tem) ? " is-blocked" : ""}" data-id="${r.id}">${esc(r.name)} · ${formatPercent(r.tem)}</button>`
-    )
-    .join("");
-  container.querySelectorAll(".saved-rate-chip").forEach((chip) => {
-    chip.addEventListener("click", () => {
-      const rate = list.find((r) => r.id === chip.dataset.id);
-      if (!rate) return;
-      // Una tasa guardada vieja menor al mínimo queda bloqueada: no se aplica.
-      const err = temError(rate.tem);
-      if (err) {
-        toast(`Tasa bloqueada. ${err}`, 4500);
-        return;
-      }
-      state.quote.ownTem = rate.tem;
-      $("own-tem").value = rate.tem;
-      renderQuoteItems();
-    });
-  });
-}
 
 function renderCardSavedChipsGlobal() {
   const container = $("card-saved-rates");
@@ -604,7 +579,8 @@ function generateQuote() {
     const { totalUsd, totalArs } = itemTotals(item);
     const ant = item.includeOwn ? itemAnticipo(item, totalArs) : null;
     return {
-      name: item.name,
+      name: item.baseName,
+      variant: item.variant,
       qty: item.qty,
       contadoUsdTotal: totalUsd,
       contadoArsTotal: totalArs,
@@ -613,7 +589,6 @@ function generateQuote() {
       ownTem: state.quote.ownTem,
       capitalArs: ant ? ant.capitalArs : totalArs,
       anticipo: ant && ant.hasAnticipo ? { value: item.anticipoValue, currency: item.anticipoCurrency } : null,
-      firstDueDate: item.includeOwn ? state.quote.firstDueDate : "",
       ownInstallments: item.ownInstallmentsSelected,
       cardRate6: state.quote.cardRate6,
       cardRate12: state.quote.cardRate12,
@@ -621,7 +596,8 @@ function generateQuote() {
     };
   });
 
-  const message = buildWhatsAppMessage(payloadItems);
+  // El vencimiento de la 1ª cuota es uno solo por cotización y va una vez al final.
+  const message = buildWhatsAppMessage(payloadItems, { firstDueDate: ownItems.length ? state.quote.firstDueDate : "" });
 
   $("quote-preview-text").textContent = message;
   $("quote-preview").hidden = false;
@@ -639,18 +615,9 @@ async function handleCopyQuote() {
 function renderSettings() {
   $("business-name-input").value = state.meta.businessName || "";
   $("settings-dollar-rate").value = state.dollar.rate || "";
-  $("settings-own-tem").value = state.ownFinancing.tem;
   $("settings-card-rate6").value = state.cardFinancing.rate6;
   $("settings-card-rate12").value = state.cardFinancing.rate12;
 
-  renderInstallmentPicker(
-    $("settings-own-installments"),
-    store.OWN_INSTALLMENT_OPTIONS,
-    state.ownFinancing.selectedInstallments,
-    async (selected) => {
-      state.ownFinancing = await store.setOwnSelectedInstallments([...selected]);
-    }
-  );
   renderInstallmentPicker(
     $("settings-card-installments"),
     store.CARD_INSTALLMENT_OPTIONS,
@@ -682,22 +649,6 @@ function renderInstallmentPicker(container, options, selected, onToggle) {
 }
 
 function renderSavedRatesManage() {
-  const ownWrap = $("settings-own-saved");
-  if (!state.ownFinancing.savedRates.length) {
-    ownWrap.innerHTML = `<p class="settings-hint">Todavía no guardaste tasas.</p>`;
-  } else {
-    ownWrap.innerHTML = state.ownFinancing.savedRates
-      .map(
-        (r) => `
-      <div class="saved-rate-row">
-        <span class="saved-rate-row__name">${esc(r.name)}</span>
-        <span class="saved-rate-row__val">${formatPercent(r.tem)}${temError(r.tem) ? " · bloqueada (menor a 5,5%)" : ""}</span>
-        <button class="saved-rate-row__del" data-del-own-rate="${r.id}">✕</button>
-      </div>`
-      )
-      .join("");
-  }
-
   const cardWrap = $("settings-card-saved");
   if (!state.cardFinancing.savedConfigs.length) {
     cardWrap.innerHTML = `<p class="settings-hint">Todavía no guardaste configuraciones.</p>`;
@@ -758,13 +709,11 @@ async function handleImportFile(file) {
     if (!confirm("Importar reemplazará los productos actuales por los del backup. ¿Continuar?")) return;
     const newState = await store.importData(json);
     state.products = newState.products;
-    state.ownFinancing = newState.ownFinancing;
     state.cardFinancing = newState.cardFinancing;
     state.dollar = newState.dollar;
     state.meta = newState.meta;
     renderAll();
     toast("Datos importados correctamente");
-    notifyTemMigration(newState.temMigratedFrom);
   } catch (err) {
     console.error(err);
     toast("El archivo no es un backup válido");
@@ -895,14 +844,6 @@ async function confirmPricesUpdate() {
   }
 }
 
-function notifyTemMigration(from) {
-  if (from === null || from === undefined) return;
-  alert(
-    `La TEM predeterminada guardada era ${formatPercent(from)}, menor al mínimo de ${formatPercent(MIN_TEM)}. ` +
-      `Se subió a ${formatPercent(MIN_TEM)}.`
-  );
-}
-
 /* ============================== WIRING ============================== */
 
 function wireProducts() {
@@ -951,6 +892,7 @@ function wireQuote() {
   });
   $("first-due-date").addEventListener("input", (e) => {
     state.quote.firstDueDate = e.target.value || "";
+    $("quote-preview").hidden = true; // el mensaje generado quedó desactualizado
     updateQuoteChrome();
   });
   $("card-rate6").addEventListener("input", (e) => {
@@ -1046,22 +988,6 @@ function wireSettings() {
     renderHome();
   });
 
-  $("settings-own-tem").addEventListener("change", async (e) => {
-    const err = temError(parseNumberOrNull(e.target.value));
-    if (err) {
-      toast(`No se guardó. ${err}`, 5000);
-      e.target.value = state.ownFinancing.tem; // vuelve al valor guardado
-      return;
-    }
-    try {
-      state.ownFinancing = await store.setOwnTEM(e.target.value);
-    } catch (error) {
-      toast(error.message, 5000);
-      e.target.value = state.ownFinancing.tem;
-      return;
-    }
-    renderHome();
-  });
   $("settings-card-rate6").addEventListener("change", async (e) => {
     state.cardFinancing = await store.setCardRates(e.target.value, $("settings-card-rate12").value);
     renderHome();
@@ -1071,24 +997,6 @@ function wireSettings() {
     renderHome();
   });
 
-  $("btn-add-own-rate").addEventListener("click", async () => {
-    const err = temError(parseNumberOrNull($("settings-own-tem").value));
-    if (err) {
-      toast(`No se guardó la tasa. ${err}`, 5000);
-      return;
-    }
-    const name = await openPrompt("Guardar tasa de financiación propia", "Ej: Cliente especial");
-    if (!name) return;
-    try {
-      state.ownFinancing = await store.saveOwnRate(name, $("settings-own-tem").value);
-    } catch (error) {
-      toast(error.message, 5000);
-      return;
-    }
-    renderSavedRatesManage();
-    renderOwnSavedChipsGlobal();
-    toast("Tasa guardada");
-  });
   $("btn-add-card-config").addEventListener("click", async () => {
     const name = await openPrompt("Guardar configuración de tarjeta", "Ej: Tasas promocionales");
     if (!name) return;
@@ -1098,13 +1006,6 @@ function wireSettings() {
     toast("Configuración guardada");
   });
 
-  $("settings-own-saved").addEventListener("click", async (e) => {
-    const id = e.target.closest("[data-del-own-rate]")?.dataset.delOwnRate;
-    if (!id) return;
-    state.ownFinancing = await store.deleteOwnRate(id);
-    renderSavedRatesManage();
-    renderOwnSavedChipsGlobal();
-  });
   $("settings-card-saved").addEventListener("click", async (e) => {
     const id = e.target.closest("[data-del-card-config]")?.dataset.delCardConfig;
     if (!id) return;
@@ -1144,7 +1045,6 @@ function renderAll() {
   renderProductList();
   clearQuote();
   renderSettings();
-  renderOwnSavedChipsGlobal();
   renderCardSavedChipsGlobal();
   updateQuoteShortcut();
 }
@@ -1152,7 +1052,6 @@ function renderAll() {
 async function init() {
   const loaded = await store.loadState();
   state.products = loaded.products;
-  state.ownFinancing = loaded.ownFinancing;
   state.cardFinancing = loaded.cardFinancing;
   state.dollar = loaded.dollar;
   state.meta = loaded.meta;
@@ -1168,7 +1067,6 @@ async function init() {
 
   renderAll();
   switchView("home");
-  notifyTemMigration(loaded.temMigratedFrom); // una sola vez: el valor ya quedó corregido en disco
 
   if ("serviceWorker" in navigator) {
     navigator.serviceWorker.register("./service-worker.js").catch(() => {
