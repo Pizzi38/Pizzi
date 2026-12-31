@@ -4,19 +4,12 @@
 // y la de tarjeta: nunca comparten estructura ni se pisan entre sí.
 
 import * as db from "./db.js";
-import { MIN_TEM, temError, parseNumberOrNull } from "./rules.js";
 import { buildPricePlan } from "./prices.js";
 
 const STORE_SCHEMA_VERSION = 2;
 
 const OWN_INSTALLMENT_OPTIONS = [3, 6, 9, 12, 18];
 const CARD_INSTALLMENT_OPTIONS = [6, 12];
-
-const DEFAULT_OWN_FINANCING = {
-  tem: MIN_TEM, // TEM % por defecto (valor de fábrica = mínimo permitido)
-  selectedInstallments: [3, 6, 12], // cuotas activas para ofrecer
-  savedRates: [], // [{id, name, tem}]
-};
 
 const DEFAULT_CARD_FINANCING = {
   rate6: 57, // % — valor inicial pedido
@@ -40,28 +33,15 @@ function uid() {
 /* ----------------------------- CARGA INICIAL ----------------------------- */
 
 async function loadState() {
-  const [products, ownFinancing, cardFinancing, dollar, meta] = await Promise.all([
+  // La TEM y las cuotas de financiación propia ya NO se guardan: se ignora cualquier
+  // "ownFinancing" que haya quedado en disco (no se lee, no se migra, no se borra).
+  const [products, cardFinancing, dollar, meta] = await Promise.all([
     db.getAllProducts(),
-    db.getConfig("ownFinancing", DEFAULT_OWN_FINANCING),
     db.getConfig("cardFinancing", DEFAULT_CARD_FINANCING),
     db.getConfig("dollar", DEFAULT_DOLLAR),
     db.getConfig("meta", DEFAULT_META),
   ]);
 
-  // Migración suave: asegura que existan todos los campos esperados.
-  const own = { ...DEFAULT_OWN_FINANCING, ...ownFinancing };
-
-  // TEM mínima: un valor guardado menor a MIN_TEM (p. ej. el 5 de fábrica viejo)
-  // se sube al mínimo y se persiste ya corregido, así el aviso sale una sola vez.
-  let temMigratedFrom = null;
-  const storedTem = parseNumberOrNull(own.tem);
-  if (storedTem === null || storedTem < MIN_TEM) {
-    if (storedTem !== null) temMigratedFrom = storedTem;
-    own.tem = MIN_TEM;
-    await db.setConfig("ownFinancing", own);
-  } else {
-    own.tem = storedTem;
-  }
   const card = { ...DEFAULT_CARD_FINANCING, ...cardFinancing };
   const dollarCfg = { ...DEFAULT_DOLLAR, ...dollar };
 
@@ -69,8 +49,6 @@ async function loadState() {
   // en USD): quedan con costo/recargo en 0 hasta que se editen a mano.
   return {
     products: normalizeProducts(products),
-    temMigratedFrom,
-    ownFinancing: own,
     cardFinancing: card,
     dollar: dollarCfg,
     meta: { ...DEFAULT_META, ...meta },
@@ -118,45 +96,6 @@ async function saveProduct(data) {
 
 async function deleteProduct(id) {
   await db.deleteProduct(id);
-}
-
-/* ----------------------------- FINANCIACIÓN PROPIA ----------------------------- */
-
-async function setOwnTEM(tem) {
-  const value = parseNumberOrNull(tem);
-  const err = temError(value);
-  if (err) throw new Error(err);
-  const current = await db.getConfig("ownFinancing", DEFAULT_OWN_FINANCING);
-  const updated = { ...DEFAULT_OWN_FINANCING, ...current, tem: value };
-  await db.setConfig("ownFinancing", updated);
-  return updated;
-}
-
-async function setOwnSelectedInstallments(list) {
-  const current = await db.getConfig("ownFinancing", DEFAULT_OWN_FINANCING);
-  const updated = { ...DEFAULT_OWN_FINANCING, ...current, selectedInstallments: list };
-  await db.setConfig("ownFinancing", updated);
-  return updated;
-}
-
-async function saveOwnRate(name, tem) {
-  const value = parseNumberOrNull(tem);
-  const err = temError(value);
-  if (err) throw new Error(err);
-  const current = await db.getConfig("ownFinancing", DEFAULT_OWN_FINANCING);
-  const savedRates = [...(current.savedRates || [])];
-  savedRates.push({ id: uid(), name: name.trim(), tem: value });
-  const updated = { ...DEFAULT_OWN_FINANCING, ...current, savedRates };
-  await db.setConfig("ownFinancing", updated);
-  return updated;
-}
-
-async function deleteOwnRate(id) {
-  const current = await db.getConfig("ownFinancing", DEFAULT_OWN_FINANCING);
-  const savedRates = (current.savedRates || []).filter((r) => r.id !== id);
-  const updated = { ...DEFAULT_OWN_FINANCING, ...current, savedRates };
-  await db.setConfig("ownFinancing", updated);
-  return updated;
 }
 
 /* ----------------------------- FINANCIACIÓN CON TARJETA ----------------------------- */
@@ -226,7 +165,7 @@ async function applyPriceUpdate(validatedFile) {
 /* ----------------------------- BACKUP: EXPORTAR / IMPORTAR ----------------------------- */
 
 async function exportData() {
-  const { temMigratedFrom, ...state } = await loadState(); // el aviso de migración no es un dato
+  const state = await loadState();
   return {
     appId: "ipoint-carcarana-cotizador",
     version: STORE_SCHEMA_VERSION,
@@ -237,13 +176,13 @@ async function exportData() {
 
 async function importData(json) {
   if (!json || !json.data) throw new Error("Archivo de backup inválido.");
-  const { products, ownFinancing, cardFinancing, dollar, meta } = json.data;
+  // Se ignora json.data.ownFinancing (TEM/cuotas/tasas de financiación propia ya no se guardan).
+  const { products, cardFinancing, dollar, meta } = json.data;
 
   await db.clearProducts();
   if (Array.isArray(products) && products.length) {
     await db.bulkPutProducts(products);
   }
-  if (ownFinancing) await db.setConfig("ownFinancing", { ...DEFAULT_OWN_FINANCING, ...ownFinancing });
   if (cardFinancing) await db.setConfig("cardFinancing", { ...DEFAULT_CARD_FINANCING, ...cardFinancing });
   if (dollar) await db.setConfig("dollar", { ...DEFAULT_DOLLAR, ...dollar });
   if (meta) await db.setConfig("meta", { ...DEFAULT_META, ...meta });
@@ -259,10 +198,6 @@ export {
   loadProducts,
   applyPriceUpdate,
   deleteProduct,
-  setOwnTEM,
-  setOwnSelectedInstallments,
-  saveOwnRate,
-  deleteOwnRate,
   setCardRates,
   setCardSelectedInstallments,
   saveCardConfig,

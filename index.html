@@ -65,10 +65,6 @@
           <span class="home-stat__label">Dólar</span>
           <span class="home-stat__value" id="home-dollar-value">—</span>
         </div>
-        <div class="home-stat">
-          <span class="home-stat__label">TEM financiación propia</span>
-          <span class="home-stat__value" id="home-tem-value">—</span>
-        </div>
         <div class="home-stat" data-card-feature hidden>
           <span class="home-stat__label">Tarjeta 6 / 12 cuotas</span>
           <span class="home-stat__value" id="home-card-value">—</span>
@@ -114,28 +110,23 @@
           </div>
         </div>
 
+        <div class="field-row" id="tem-row" hidden>
+          <label for="own-tem">TEM (mín. 5,5%)</label>
+          <div class="field-with-suffix">
+            <input type="number" id="own-tem" min="5.5" step="0.01" inputmode="decimal" placeholder="Ej: 6" />
+            <span>%</span>
+          </div>
+        </div>
+        <p class="field-error" id="own-tem-error" hidden></p>
+
         <div class="field-row" id="due-date-row" hidden>
           <label for="first-due-date">Vencimiento 1ª cuota</label>
           <input type="date" id="first-due-date" />
         </div>
         <p class="field-error" id="due-date-error" hidden></p>
 
-        <details class="rates-details">
+        <details class="rates-details" data-card-feature hidden>
           <summary>Tasas de financiación de esta cotización</summary>
-
-          <div class="fin-block fin-block--own fin-block--rates">
-            <p class="fin-block__title">Financiación propia</p>
-            <div class="field-row">
-              <label for="own-tem">TEM</label>
-              <div class="field-with-suffix">
-                <input type="number" id="own-tem" min="0" step="0.01" inputmode="decimal" />
-                <span>%</span>
-              </div>
-            </div>
-            <p class="field-error" id="own-tem-error" hidden></p>
-            <p class="settings-hint">Mínimo 5,5%.</p>
-            <div class="saved-rates" id="own-saved-rates"></div>
-          </div>
 
           <div class="fin-block fin-block--card fin-block--rates" data-card-feature hidden>
             <p class="fin-block__title">Financiación con tarjeta</p>
@@ -187,25 +178,6 @@
           <label for="business-name-input">Nombre</label>
           <input type="text" id="business-name-input" />
         </div>
-      </div>
-
-      <div class="settings-group settings-group--own">
-        <h3>Financiación propia</h3>
-        <div class="field-row">
-          <label for="settings-own-tem">TEM predeterminada</label>
-          <div class="field-with-suffix">
-            <input type="number" id="settings-own-tem" min="5.5" step="0.01" inputmode="decimal" />
-            <span>%</span>
-          </div>
-        </div>
-        <p class="settings-hint">Mínimo 5,5%. No se guarda un valor menor ni vacío.</p>
-
-        <p class="settings-subtitle">Cuotas ofrecidas por defecto</p>
-        <div class="installments-picker" id="settings-own-installments"></div>
-
-        <p class="settings-subtitle">Tasas guardadas</p>
-        <div class="saved-rates-manage" id="settings-own-saved"></div>
-        <button class="btn-secondary" id="btn-add-own-rate" type="button">+ Guardar tasa actual</button>
       </div>
 
       <div class="settings-group settings-group--dollar">
